@@ -44,3 +44,14 @@ jobs:
             source/my-notes/package.json
           if-no-files-found: error
           retention-days: 1
+      - name: 准备可离线导入的Linux依赖store
+        working-directory: source/my-notes
+        run: |
+          pnpm fetch --frozen-lockfile --store-dir dependency-store
+          tar -cf pnpm-store-linux-x64.tar -C dependency-store .
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pnpm-store-linux-x64-${{ inputs.source_ref }}
+          path: source/my-notes/pnpm-store-linux-x64.tar
+          compression-level: 6
+          retention-days: 1
