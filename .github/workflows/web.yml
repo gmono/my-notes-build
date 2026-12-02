@@ -66,5 +66,6 @@ jobs:
         with:
           name: web-production-${{ inputs.source_ref }}
           path: source/my-notes/build/web-ci/
+          include-hidden-files: true
           if-no-files-found: error
           retention-days: 7
