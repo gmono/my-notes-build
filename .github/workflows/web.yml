@@ -46,7 +46,7 @@ jobs:
           node-version: 24.12.0
           cache: pnpm
           cache-dependency-path: source/my-notes/pnpm-lock.yaml
-      - run: pnpm install --frozen-lockfile
+      - run: pnpm install --frozen-lockfile --prod=false
       - name: 类型与核心测试
         run: |
           pnpm exec tsc --noEmit
