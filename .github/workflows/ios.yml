@@ -38,16 +38,20 @@ jobs:
           persist-credentials: false
           show-progress: false
           path: source
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.27.0
+          run_install: false
       - uses: actions/setup-node@v4
         with:
           node-version: 24.12.0
-          cache: npm
-          cache-dependency-path: source/my-notes/package-lock.json
-      - run: npm ci
+          cache: pnpm
+          cache-dependency-path: source/my-notes/pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
       - name: 类型及核心验证
         run: |
           node --max-old-space-size=6144 node_modules/typescript/bin/tsc --noEmit
-          npm run test:core
+          pnpm test:core
       - name: 编译真机未签名IPA
         run: bash scripts/ios-build-unsigned.sh
       - name: 保存未签名IPA与清单

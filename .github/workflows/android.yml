@@ -1,0 +1,69 @@
+name: 笔记 Android APK 编译
+on:
+  workflow_dispatch:
+    inputs:
+      source_ref:
+        description: 私有源码的完整提交SHA
+        required: true
+        type: string
+permissions:
+  contents: read
+concurrency:
+  group: my-notes-android
+  cancel-in-progress: false
+jobs:
+  android:
+    if: github.repository == 'gmono/my-notes-build' && github.actor == github.repository_owner
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    env:
+      SOURCE_REF: ${{ inputs.source_ref }}
+      SOURCE_SHA: ${{ inputs.source_ref }}
+      PIPELINE_SHA: ${{ github.sha }}
+      EXPO_NO_TELEMETRY: '1'
+      NODE_OPTIONS: --max-old-space-size=6144
+    defaults:
+      run:
+        working-directory: source/my-notes
+    steps:
+      - name: 校验源码引用
+        working-directory: ${{ github.workspace }}
+        run: '[[ "$SOURCE_REF" =~ ^[0-9a-f]{40}$ ]]'
+      - name: 只读取得私有源码
+        uses: actions/checkout@v4
+        with:
+          repository: gmono/react-native-app
+          ref: ${{ inputs.source_ref }}
+          ssh-key: ${{ secrets.SOURCE_DEPLOY_KEY }}
+          persist-credentials: false
+          show-progress: false
+          path: source
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.27.0
+          run_install: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24.12.0
+          cache: pnpm
+          cache-dependency-path: source/my-notes/pnpm-lock.yaml
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - run: pnpm install --frozen-lockfile
+      - name: 类型及核心验证
+        run: |
+          pnpm exec tsc --noEmit
+          pnpm test:core
+      - name: 编译手机arm64安装包
+        run: pnpm build:android:apk
+      - name: 保存APK与清单
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-arm64-${{ inputs.source_ref }}
+          path: |
+            source/my-notes/build/mobile/*.apk
+            source/my-notes/build/mobile/*.apk.json
+          if-no-files-found: error
+          retention-days: 7
