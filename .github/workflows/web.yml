@@ -1,0 +1,70 @@
+name: 笔记 Web 导出与验证
+on:
+  workflow_dispatch:
+    inputs:
+      source_ref:
+        description: 私有源码的完整提交SHA
+        required: true
+        type: string
+permissions:
+  contents: read
+jobs:
+  web:
+    if: github.repository == 'gmono/my-notes-build' && github.actor == github.repository_owner
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      SOURCE_SHA: ${{ inputs.source_ref }}
+      PIPELINE_SHA: ${{ github.sha }}
+      EXPO_NO_TELEMETRY: '1'
+      EXPO_OFFLINE: '1'
+      CI: '1'
+      NODE_ENV: production
+      NODE_OPTIONS: --max-old-space-size=6144
+    defaults:
+      run:
+        working-directory: source/my-notes
+    steps:
+      - name: 校验源码引用
+        working-directory: ${{ github.workspace }}
+        run: '[[ "$SOURCE_SHA" =~ ^[0-9a-f]{40}$ ]]'
+      - name: 只读取得私有源码
+        uses: actions/checkout@v4
+        with:
+          repository: gmono/react-native-app
+          ref: ${{ inputs.source_ref }}
+          ssh-key: ${{ secrets.SOURCE_DEPLOY_KEY }}
+          persist-credentials: false
+          show-progress: false
+          path: source
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.27.0
+          run_install: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24.12.0
+          cache: pnpm
+          cache-dependency-path: source/my-notes/pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+      - name: 类型与核心测试
+        run: |
+          pnpm exec tsc --noEmit
+          pnpm test:core
+      - name: 生产Web导出
+        run: pnpm exec expo export --platform web --max-workers 1 --output-dir build/web-ci
+      - name: 记录来源与文件校验
+        run: |
+          node --input-type=module <<'JS_MANIFEST'
+          import fs from 'node:fs';import path from 'node:path';import crypto from 'node:crypto';
+          const root='build/web-ci';const files=[];
+          function walk(dir){for(const item of fs.readdirSync(dir,{withFileTypes:true})){const file=path.join(dir,item.name);if(item.isDirectory())walk(file);else{const data=fs.readFileSync(file);files.push({file:path.relative(root,file),bytes:data.length,sha256:crypto.createHash('sha256').update(data).digest('hex')});}}}
+          walk(root);fs.writeFileSync(path.join(root,'ci-manifest.json'),JSON.stringify({sourceCommit:process.env.SOURCE_SHA,pipelineCommit:process.env.PIPELINE_SHA,files},null,2)+'\n');
+          JS_MANIFEST
+      - name: 保存生产Web与清单
+        uses: actions/upload-artifact@v4
+        with:
+          name: web-production-${{ inputs.source_ref }}
+          path: source/my-notes/build/web-ci/
+          if-no-files-found: error
+          retention-days: 7
