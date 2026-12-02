@@ -1,0 +1,67 @@
+name: 笔记 iPhone 原生编译
+on:
+  workflow_dispatch:
+    inputs:
+      source_ref:
+        description: 私有源码的完整提交SHA
+        required: true
+        type: string
+permissions:
+  contents: read
+concurrency:
+  group: my-notes-iphone
+  cancel-in-progress: false
+jobs:
+  iphone:
+    if: github.repository == 'gmono/my-notes-build' && github.actor == github.repository_owner
+    runs-on: macos-26
+    timeout-minutes: 75
+    env:
+      SOURCE_REF: ${{ inputs.source_ref }}
+      SOURCE_SHA: ${{ inputs.source_ref }}
+      PIPELINE_SHA: ${{ github.sha }}
+      DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
+      EXPO_NO_TELEMETRY: '1'
+    defaults:
+      run:
+        working-directory: source/my-notes
+    steps:
+      - name: 校验源码引用
+        working-directory: ${{ github.workspace }}
+        run: '[[ "$SOURCE_REF" =~ ^[0-9a-f]{40}$ ]]'
+      - name: 只读取得私有源码
+        uses: actions/checkout@v4
+        with:
+          repository: gmono/react-native-app
+          ref: ${{ inputs.source_ref }}
+          ssh-key: ${{ secrets.SOURCE_DEPLOY_KEY }}
+          persist-credentials: false
+          show-progress: false
+          path: source
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: source/my-notes/package-lock.json
+      - run: npm ci
+      - name: 类型及核心验证
+        run: |
+          node --max-old-space-size=6144 node_modules/typescript/bin/tsc --noEmit
+          npm run test:core
+      - name: 编译真机未签名IPA
+        run: bash scripts/ios-build-unsigned.sh
+      - name: 保存未签名IPA与清单
+        uses: actions/upload-artifact@v4
+        with:
+          name: iphone-arm64-unsigned-${{ inputs.source_ref }}
+          path: source/my-notes/build/mobile/ios-ci/delivery/
+          if-no-files-found: error
+          retention-days: 7
+      - name: 保存构建诊断
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: iphone-build-log-${{ inputs.source_ref }}
+          path: source/my-notes/build/mobile/ios-ci/xcodebuild.log
+          if-no-files-found: ignore
+          retention-days: 7
