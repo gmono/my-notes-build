@@ -6,8 +6,15 @@ on:
         description: 私有源码完整SHA
         required: true
         type: string
+      app_run_id:
+        description: 可选，复用已编译模拟器应用的运行ID
+        type: string
+      app_source:
+        description: 复用模拟器应用的精确源码SHA，与app_run_id一起填写
+        type: string
 permissions:
   contents: read
+  actions: read
 jobs:
   runtime:
     if: github.repository == 'gmono/my-notes-build' && github.actor == github.repository_owner
@@ -25,7 +32,9 @@ jobs:
         working-directory: ${{ github.workspace }}
         env:
           SOURCE_SHA: ${{ inputs.source_ref }}
-        run: '[[ "$SOURCE_SHA" =~ ^[0-9a-f]{40}$ ]]'
+          APP_SOURCE: ${{ inputs.app_source }}
+          APP_RUN: ${{ inputs.app_run_id }}
+        run: '[[ "$SOURCE_SHA" =~ ^[0-9a-f]{40}$ && ( -z "$APP_RUN" && -z "$APP_SOURCE" || "$APP_RUN" =~ ^[0-9]+$ && "$APP_SOURCE" =~ ^[0-9a-f]{40}$ ) ]]'
       - name: 只读取得私有源码
         uses: actions/checkout@v4
         with:
@@ -35,16 +44,26 @@ jobs:
           persist-credentials: false
           show-progress: false
           path: source
+      - name: 取得精确来源的模拟器应用
+        if: inputs.app_run_id != ''
+        uses: actions/download-artifact@v4
+        with:
+          name: ios-runtime-${{ inputs.app_source }}
+          run-id: ${{ inputs.app_run_id }}
+          github-token: ${{ github.token }}
+          path: prebuilt
       - uses: pnpm/action-setup@v4
+        if: inputs.app_run_id == ''
         with:
           version: 10.27.0
           run_install: false
       - uses: actions/setup-node@v4
         with:
           node-version: 24.12.0
-          cache: pnpm
+          cache: ${{ inputs.app_run_id == '' && 'pnpm' || '' }}
           cache-dependency-path: source/my-notes/pnpm-lock.yaml
       - run: pnpm install --frozen-lockfile
+        if: inputs.app_run_id == ''
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: 10.0.x
@@ -53,6 +72,9 @@ jobs:
           dotnet restore tests/MyNotes.iOS.E2E --locked-mode
           dotnet build tests/MyNotes.iOS.E2E --no-restore
       - name: 在线iOS原生输入和持久化验收
+        env:
+          MY_NOTES_IOS_REUSE_ARCHIVE: ${{ inputs.app_run_id != '' && format('{0}/prebuilt/build/ios-runtime/simulator-app.zip', github.workspace) || '' }}
+          MY_NOTES_IOS_APP_SOURCE: ${{ inputs.app_source }}
         run: bash scripts/test-ios-ci.sh
       - name: 保存iOS原生运行证据
         if: always()
