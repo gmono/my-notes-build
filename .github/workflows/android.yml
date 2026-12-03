@@ -17,7 +17,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: my-notes-android
+  group: my-notes-android-${{ inputs.abi }}
   cancel-in-progress: false
 jobs:
   android:
