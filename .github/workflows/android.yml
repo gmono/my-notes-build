@@ -6,6 +6,14 @@ on:
         description: 私有源码的完整提交SHA
         required: true
         type: string
+      abi:
+        description: arm64为手机交付，x86_64仅用于在线原生运行诊断
+        required: true
+        default: arm64-v8a
+        type: choice
+        options:
+          - arm64-v8a
+          - x86_64
 permissions:
   contents: read
 concurrency:
@@ -22,6 +30,7 @@ jobs:
       PIPELINE_SHA: ${{ github.sha }}
       EXPO_NO_TELEMETRY: '1'
       NODE_OPTIONS: --max-old-space-size=6144
+      MY_NOTES_ANDROID_ABIS: ${{ inputs.abi }}
     defaults:
       run:
         working-directory: source/my-notes
@@ -56,12 +65,12 @@ jobs:
         run: |
           pnpm exec tsc --noEmit
           pnpm test:core
-      - name: 编译手机arm64安装包
+      - name: 编译指定ABI的原生安装包
         run: pnpm build:android:apk
       - name: 保存APK与清单
         uses: actions/upload-artifact@v4
         with:
-          name: android-arm64-${{ inputs.source_ref }}
+          name: android-${{ inputs.abi == 'x86_64' && 'x86_64' || 'arm64' }}-${{ inputs.source_ref }}
           path: |
             source/my-notes/build/mobile/*.apk
             source/my-notes/build/mobile/*.apk.json
