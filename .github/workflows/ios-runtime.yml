@@ -12,6 +12,10 @@ on:
       app_source:
         description: 复用模拟器应用的精确源码SHA，与app_run_id一起填写
         type: string
+      refresh_bundle:
+        description: 原生依赖完全不变时，重新打包当前源码的JS与资源用于诊断
+        type: boolean
+        default: false
 permissions:
   contents: read
   actions: read
@@ -44,6 +48,7 @@ jobs:
           persist-credentials: false
           show-progress: false
           path: source
+          fetch-depth: 100
       - name: 取得精确来源的模拟器应用
         if: inputs.app_run_id != ''
         uses: actions/download-artifact@v4
@@ -53,17 +58,17 @@ jobs:
           github-token: ${{ github.token }}
           path: prebuilt
       - uses: pnpm/action-setup@v4
-        if: inputs.app_run_id == ''
+        if: inputs.app_run_id == '' || inputs.refresh_bundle
         with:
           version: 10.27.0
           run_install: false
       - uses: actions/setup-node@v4
         with:
           node-version: 24.12.0
-          cache: ${{ inputs.app_run_id == '' && 'pnpm' || '' }}
+          cache: ${{ (inputs.app_run_id == '' || inputs.refresh_bundle) && 'pnpm' || '' }}
           cache-dependency-path: source/my-notes/pnpm-lock.yaml
       - run: pnpm install --frozen-lockfile
-        if: inputs.app_run_id == ''
+        if: inputs.app_run_id == '' || inputs.refresh_bundle
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: 10.0.x
@@ -75,6 +80,7 @@ jobs:
         env:
           MY_NOTES_IOS_REUSE_ARCHIVE: ${{ inputs.app_run_id != '' && format('{0}/prebuilt/build/ios-runtime/simulator-app.zip', github.workspace) || '' }}
           MY_NOTES_IOS_APP_SOURCE: ${{ inputs.app_source }}
+          MY_NOTES_IOS_REFRESH_BUNDLE: ${{ inputs.refresh_bundle }}
         run: bash scripts/test-ios-ci.sh
       - name: 保存iOS原生运行证据
         if: always()
