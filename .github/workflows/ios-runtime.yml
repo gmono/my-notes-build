@@ -11,8 +11,8 @@ permissions:
 jobs:
   runtime:
     if: github.repository == 'gmono/my-notes-build' && github.actor == github.repository_owner
-    runs-on: macos-26-intel
-    timeout-minutes: 90
+    runs-on: macos-26
+    timeout-minutes: 120
     env:
       DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
       EXPO_NO_TELEMETRY: '1'
