@@ -1,0 +1,66 @@
+name: iOS 原生正文在线验收
+on:
+  workflow_dispatch:
+    inputs:
+      source_ref:
+        description: 私有源码完整SHA
+        required: true
+        type: string
+permissions:
+  contents: read
+jobs:
+  runtime:
+    if: github.repository == 'gmono/my-notes-build' && github.actor == github.repository_owner
+    runs-on: macos-26-intel
+    timeout-minutes: 65
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
+      EXPO_NO_TELEMETRY: '1'
+      MY_NOTES_WDA_SHA256: fee53c7ce92850c542164a22eec49c726edd28f64263d3f287ae2046f2842765
+    defaults:
+      run:
+        working-directory: source/my-notes
+    steps:
+      - name: 校验源码引用
+        working-directory: ${{ github.workspace }}
+        env:
+          SOURCE_SHA: ${{ inputs.source_ref }}
+        run: '[[ "$SOURCE_SHA" =~ ^[0-9a-f]{40}$ ]]'
+      - name: 只读取得私有源码
+        uses: actions/checkout@v4
+        with:
+          repository: gmono/react-native-app
+          ref: ${{ inputs.source_ref }}
+          ssh-key: ${{ secrets.SOURCE_DEPLOY_KEY }}
+          persist-credentials: false
+          show-progress: false
+          path: source
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.27.0
+          run_install: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24.12.0
+          cache: pnpm
+          cache-dependency-path: source/my-notes/pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - name: 冻结还原与编译C#原生验收
+        run: |
+          dotnet restore tests/MyNotes.iOS.E2E --locked-mode
+          dotnet build tests/MyNotes.iOS.E2E --no-restore
+      - name: 在线iOS原生输入和持久化验收
+        run: bash scripts/test-ios-ci.sh
+      - name: 保存iOS原生运行证据
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ios-runtime-${{ inputs.source_ref }}
+          path: |
+            source/my-notes/build/ios-runtime/
+            source/my-notes/tests/MyNotes.iOS.E2E/TestResults/
+          if-no-files-found: warn
+          retention-days: 7
