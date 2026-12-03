@@ -55,10 +55,21 @@ jobs:
       - name: 编译真机未签名IPA
         run: bash scripts/ios-build-unsigned.sh
       - name: 保存未签名IPA与清单
+        id: upload_ipa
+        continue-on-error: true
         uses: actions/upload-artifact@v4
         with:
           name: iphone-arm64-unsigned-${{ inputs.source_ref }}
           path: source/my-notes/build/mobile/ios-ci/delivery/
+          if-no-files-found: error
+          retention-days: 7
+      - name: 重传未签名IPA与清单
+        if: steps.upload_ipa.outcome == 'failure'
+        uses: actions/upload-artifact@v4
+        with:
+          name: iphone-arm64-unsigned-${{ inputs.source_ref }}
+          path: source/my-notes/build/mobile/ios-ci/delivery/
+          overwrite: true
           if-no-files-found: error
           retention-days: 7
       - name: 保存构建诊断
