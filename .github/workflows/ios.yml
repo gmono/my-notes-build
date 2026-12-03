@@ -45,8 +45,6 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 24.12.0
-          cache: pnpm
-          cache-dependency-path: source/my-notes/pnpm-lock.yaml
       - run: pnpm install --frozen-lockfile
       - name: 类型及核心验证
         run: |
