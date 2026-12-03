@@ -76,10 +76,10 @@ jobs:
         run: |
           dotnet restore tests/MyNotes.E2E --locked-mode
           dotnet build tests/MyNotes.E2E --no-restore
-      - name: 安装CI有窗口Chromium
+      - name: 安装带H264解码的有窗口Chrome
         env:
           PLAYWRIGHT_BROWSERS_PATH: ${{ runner.temp }}/notes-browsers
-        run: pwsh tests/MyNotes.E2E/bin/Debug/net10.0/playwright.ps1 install --with-deps chromium
+        run: pwsh tests/MyNotes.E2E/bin/Debug/net10.0/playwright.ps1 install --with-deps chrome
       - name: 在线CDP与xUnit全套回归
         env:
           PLAYWRIGHT_BROWSERS_PATH: ${{ runner.temp }}/notes-browsers
