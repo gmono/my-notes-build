@@ -27,7 +27,7 @@ permissions:
 jobs:
   runtime:
     if: github.repository == 'gmono/my-notes-build' && github.actor == github.repository_owner
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
       - name: 校验精确来源
@@ -80,7 +80,7 @@ jobs:
       - name: 在线Android运行原安装包
         uses: reactivecircus/android-emulator-runner@v2
         with:
-          api-level: 36
+          api-level: 35
           target: google_apis_playstore
           arch: x86_64
           profile: pixel_5
