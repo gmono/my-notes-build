@@ -89,6 +89,8 @@ jobs:
         run: |
           dotnet restore tests/MyNotes.E2E --locked-mode
           dotnet build tests/MyNotes.E2E --no-restore
+          dotnet restore tests/MyNotes.iOS.E2E --locked-mode
+          dotnet build tests/MyNotes.iOS.E2E --no-restore
       - name: 安装固定版本且带H264解码的有窗口Chrome
         run: |
           pwsh tests/MyNotes.E2E/bin/Debug/net10.0/playwright.ps1 install-deps chromium
