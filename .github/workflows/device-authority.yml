@@ -1,0 +1,59 @@
+name: 通用设备授权 AOT 验证
+on:
+  workflow_dispatch:
+    inputs:
+      source_ref:
+        description: 私有源码的完整提交SHA
+        required: true
+        type: string
+permissions:
+  contents: read
+jobs:
+  authorization:
+    if: github.repository == 'gmono/my-notes-build' && github.actor == github.repository_owner
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    services:
+      postgres:
+        image: postgres:17.6
+        env:
+          POSTGRES_DB: authority_ci
+          POSTGRES_USER: authority_ci
+          POSTGRES_PASSWORD: ci-local-fixture-only
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U authority_ci -d authority_ci"
+          --health-interval 5s --health-timeout 5s --health-retries 12
+    defaults:
+      run:
+        working-directory: source/my-notes/server
+    steps:
+      - name: 校验源码引用
+        working-directory: ${{ github.workspace }}
+        env:
+          SOURCE_SHA: ${{ inputs.source_ref }}
+        run: '[[ "$SOURCE_SHA" =~ ^[0-9a-f]{40}$ ]]'
+      - uses: actions/checkout@v4
+        with:
+          repository: gmono/react-native-app
+          ref: ${{ inputs.source_ref }}
+          ssh-key: ${{ secrets.SOURCE_DEPLOY_KEY }}
+          persist-credentials: false
+          path: source
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - name: 冻结还原
+        run: dotnet restore DeviceAuthority.Tests --locked-mode
+      - name: 发布真实Native AOT服务
+        run: |
+          dotnet publish DeviceAuthority -c Release -r linux-x64 --no-restore -o ../build/authority-aot
+          test -x ../build/authority-aot/DeviceAuthority
+          test -n "$(find DeviceAuthority/obj/generated -type f -name '*.cs' -print -quit)"
+          rg 'Dapper.AOT|DapperAot' DeviceAuthority/obj/generated -l
+      - name: AOT服务与真实PostgreSQL集成验收
+        env:
+          AUTH_TEST_DATABASE: Host=127.0.0.1;Port=5432;Database=authority_ci;Username=authority_ci;Password=ci-local-fixture-only;SSL Mode=Disable
+          AUTH_TEST_EXECUTABLE: ${{ github.workspace }}/source/my-notes/build/authority-aot/DeviceAuthority
+        run: dotnet run --project DeviceAuthority.Tests -c Release --no-restore -- --output Detailed --timeout 5m
