@@ -8,6 +8,10 @@ on:
         type: string
 permissions:
   contents: read
+  actions: write
+concurrency:
+  group: notes-web-current
+  cancel-in-progress: false
 jobs:
   web:
     if: github.repository == 'gmono/my-notes-build' && github.actor == github.repository_owner
@@ -103,7 +107,20 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: ui-screenshots-${{ inputs.source_ref }}
+          name: ui-screenshots-current
+          overwrite: true
           path: source/my-notes/ui-screenshots/current/
           if-no-files-found: warn
           retention-days: 7
+      - name: 只保留当前截图产物
+        if: always()
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const artifacts = await github.paginate(github.rest.actions.listArtifactsForRepo, { ...context.repo, per_page: 100 });
+            if (!artifacts.some(artifact => artifact.name === 'ui-screenshots-current' && artifact.workflow_run?.id === context.runId)) return;
+            for (const artifact of artifacts) {
+              if ((artifact.name === 'ui-screenshots-current' || /^ui-screenshots-[a-f0-9]{40}$/.test(artifact.name)) && artifact.workflow_run?.id !== context.runId) {
+                await github.rest.actions.deleteArtifact({ ...context.repo, artifact_id: artifact.id });
+              }
+            }
