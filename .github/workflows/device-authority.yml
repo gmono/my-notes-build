@@ -43,7 +43,7 @@ jobs:
           path: source
       - uses: actions/setup-dotnet@v4
         with:
-          dotnet-version: 10.0.401
+          dotnet-version: 10.0.404
       - name: 冻结还原
         run: dotnet restore DeviceAuthority.Tests --locked-mode
       - name: 发布真实Native AOT服务
@@ -51,7 +51,7 @@ jobs:
           dotnet publish DeviceAuthority -c Release -r linux-x64 --no-restore -o ../build/authority-aot
           test -x ../build/authority-aot/DeviceAuthority
           test -n "$(find DeviceAuthority/obj/generated -type f -name '*.cs' -print -quit)"
-          rg 'Dapper.AOT|DapperAot' DeviceAuthority/obj/generated -l
+          grep -rl 'Dapper.AOT' DeviceAuthority/obj/generated
       - name: AOT服务与真实PostgreSQL集成验收
         env:
           AUTH_TEST_DATABASE: Host=127.0.0.1;Port=5432;Database=authority_ci;Username=authority_ci;Password=ci-local-fixture-only;SSL Mode=Disable
