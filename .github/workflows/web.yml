@@ -49,6 +49,8 @@ jobs:
       - run: pnpm install --frozen-lockfile --prod=false
       - name: 类型与核心测试
         run: |
+          node --check scripts/sync-ui-screenshots.mjs
+          node --check scripts/verify-ui-screenshots.mjs
           pnpm exec tsc --noEmit
           pnpm test:core
       - name: 生产Web导出
@@ -95,5 +97,13 @@ jobs:
           path: |
             source/my-notes/build/web-ci-logs/
             source/my-notes/tests/MyNotes.E2E/TestResults/
+          if-no-files-found: warn
+          retention-days: 7
+      - name: 保存UI截图与来源清单
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ui-screenshots-${{ inputs.source_ref }}
+          path: source/my-notes/ui-screenshots/current/
           if-no-files-found: warn
           retention-days: 7
