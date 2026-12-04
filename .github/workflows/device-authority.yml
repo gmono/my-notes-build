@@ -43,7 +43,7 @@ jobs:
           path: source
       - uses: actions/setup-dotnet@v4
         with:
-          dotnet-version: 10.0.x
+          dotnet-version: 10.0.401
       - name: 冻结还原
         run: dotnet restore DeviceAuthority.Tests --locked-mode
       - name: 发布真实Native AOT服务
