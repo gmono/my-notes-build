@@ -6,6 +6,13 @@ on:
         description: 私有源码的完整提交SHA
         required: true
         type: string
+      test_class:
+        description: 留空运行全套；录音专项仅用于定位，不替代全套验收
+        type: choice
+        default: ''
+        options:
+          - ''
+          - MyNotes.E2E.RecordingAndSpeechTests
 permissions:
   contents: read
   actions: write
@@ -92,6 +99,7 @@ jobs:
         env:
           PLAYWRIGHT_BROWSERS_PATH: ${{ runner.temp }}/notes-browsers
           MY_NOTES_CHROME_BINARY: ${{ runner.temp }}/notes-chrome/chrome-linux64/chrome
+          E2E_TEST_CLASS: ${{ inputs.test_class }}
         run: xvfb-run -a -s '-screen 0 2880x1440x24' bash scripts/test-web-ci.sh
       - name: 保存回归日志
         if: always()
@@ -104,7 +112,7 @@ jobs:
           if-no-files-found: warn
           retention-days: 7
       - name: 保存UI截图与来源清单
-        if: always()
+        if: always() && inputs.test_class == ''
         uses: actions/upload-artifact@v4
         with:
           name: ui-screenshots-current
@@ -113,7 +121,7 @@ jobs:
           if-no-files-found: warn
           retention-days: 7
       - name: 只保留当前截图产物
-        if: always()
+        if: always() && inputs.test_class == ''
         uses: actions/github-script@v7
         with:
           script: |
