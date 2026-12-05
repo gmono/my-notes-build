@@ -81,7 +81,8 @@ jobs:
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 35
-          target: google_apis_playstore
+          # CI专用userdebug镜像允许只读核对release APK的私有录音分片；不修改待验APK。
+          target: google_apis
           arch: x86_64
           profile: pixel_5
           disable-animations: false
