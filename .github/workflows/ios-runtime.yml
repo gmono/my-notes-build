@@ -6,6 +6,13 @@ on:
         description: 私有源码完整SHA
         required: true
         type: string
+      test_scope:
+        description: 验收范围，专项不代表完整验收
+        type: choice
+        default: full
+        options:
+          - full
+          - all-media
       app_run_id:
         description: 可选，复用已编译模拟器应用的运行ID
         type: string
@@ -78,6 +85,7 @@ jobs:
           dotnet build tests/MyNotes.iOS.E2E --no-restore
       - name: 在线iOS原生输入和持久化验收
         env:
+          MY_NOTES_NATIVE_TEST_SCOPE: ${{ inputs.test_scope }}
           MY_NOTES_IOS_REUSE_ARCHIVE: ${{ inputs.app_run_id != '' && format('{0}/prebuilt/build/ios-runtime/simulator-app.zip', github.workspace) || '' }}
           MY_NOTES_IOS_APP_SOURCE: ${{ inputs.app_source }}
           MY_NOTES_IOS_REFRESH_BUNDLE: ${{ inputs.refresh_bundle }}

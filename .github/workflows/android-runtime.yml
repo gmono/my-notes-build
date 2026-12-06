@@ -6,6 +6,13 @@ on:
         description: 私有测试源码完整SHA
         required: true
         type: string
+      test_scope:
+        description: 验收范围，专项不代表完整验收
+        type: choice
+        default: full
+        options:
+          - full
+          - all-media
       apk_run_id:
         description: 精确APK构建运行ID
         required: true
@@ -29,6 +36,8 @@ jobs:
     if: github.repository == 'gmono/my-notes-build' && github.actor == github.repository_owner
     runs-on: ubuntu-24.04
     timeout-minutes: 30
+    env:
+      MY_NOTES_NATIVE_TEST_SCOPE: ${{ inputs.test_scope }}
     steps:
       - name: 校验精确来源
         env:
