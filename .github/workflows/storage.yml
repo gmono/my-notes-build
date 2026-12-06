@@ -1,0 +1,47 @@
+name: 工作区文件服务验证
+on:
+  workflow_dispatch:
+    inputs:
+      source_ref:
+        description: 私有源码完整SHA
+        required: true
+        type: string
+permissions:
+  contents: read
+jobs:
+  storage:
+    if: github.repository == 'gmono/my-notes-build' && github.actor == github.repository_owner
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: source/my-notes
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: gmono/react-native-app
+          ref: ${{ inputs.source_ref }}
+          ssh-key: ${{ secrets.SOURCE_DEPLOY_KEY }}
+          persist-credentials: false
+          path: source
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.27.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24.12.0
+          cache: pnpm
+          cache-dependency-path: source/my-notes/pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile --prod=false
+      - run: pnpm exec tsc --noEmit
+      - run: pnpm test:core
+      - uses: dtolnay/rust-toolchain@stable
+      - run: cargo build --manifest-path desktop/Cargo.toml --locked
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - run: dotnet restore tests/MyNotes.Storage.E2E --locked-mode
+      - name: C# xUnit文件协议回归
+        env:
+          MY_NOTES_STORE_BINARY: ${{ github.workspace }}/source/my-notes/desktop/target/debug/my-notes-store
+        run: dotnet run --project tests/MyNotes.Storage.E2E -- --output Detailed --timeout 5m
