@@ -1,0 +1,42 @@
+name: 系统媒体格式诊断
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  probe:
+    if: github.repository == 'gmono/my-notes-build' && github.actor == github.repository_owner
+    runs-on: macos-26
+    timeout-minutes: 10
+    steps:
+      - name: 比较同一WAV的无后缀与MIME提示
+        run: |
+          cat > "$RUNNER_TEMP/media-format-probe.swift" <<'SWIFT'
+          import Foundation
+          import AVFoundation
+          func le<T: FixedWidthInteger>(_ value: T) -> Data {
+            var v = value.littleEndian
+            return withUnsafeBytes(of: &v) { Data($0) }
+          }
+          var data = Data("RIFF".utf8)
+          data.append(le(UInt32(32036))); data.append(Data("WAVEfmt ".utf8))
+          data.append(le(UInt32(16))); data.append(le(UInt16(1))); data.append(le(UInt16(1)))
+          data.append(le(UInt32(16000))); data.append(le(UInt32(32000)))
+          data.append(le(UInt16(2))); data.append(le(UInt16(16))); data.append(Data("data".utf8))
+          data.append(le(UInt32(32000))); data.append(Data(count: 32000))
+          let folder = URL(fileURLWithPath: ProcessInfo.processInfo.environment["RUNNER_TEMP"]!)
+          for (name, mime) in [("sample.wav", false), ("sample", false), ("sample-hinted", true)] {
+            let url = folder.appendingPathComponent(name)
+            try data.write(to: url)
+            let asset = AVURLAsset(url: url, options: mime ? ["AVURLAssetOutOfBandMIMETypeKey": "audio/wav"] : nil)
+            do {
+              let duration = try await asset.load(.duration)
+              let tracks = try await asset.loadTracks(withMediaType: .audio)
+              print("媒体探针 name=\(name) mime=\(mime) duration=\(duration.seconds) audioTracks=\(tracks.count)")
+            } catch {
+              let e = error as NSError
+              print("媒体探针 name=\(name) mime=\(mime) domain=\(e.domain) code=\(e.code) message=\(e.localizedDescription)")
+            }
+          }
+          SWIFT
+          xcrun swift "$RUNNER_TEMP/media-format-probe.swift"
