@@ -61,6 +61,7 @@ jobs:
           distribution: temurin
           java-version: '17'
       - run: pnpm install --frozen-lockfile
+      - uses: astral-sh/setup-uv@v6
       - name: 类型及核心验证
         run: |
           pnpm exec tsc --noEmit
