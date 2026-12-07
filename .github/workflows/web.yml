@@ -7,12 +7,13 @@ on:
         required: true
         type: string
       test_class:
-        description: 留空运行全套；录音专项仅用于定位，不替代全套验收
+        description: 留空运行全套；专项仅用于定位，不替代全套验收
         type: choice
         default: ''
         options:
           - ''
           - MyNotes.E2E.RecordingAndSpeechTests
+          - MyNotes.E2E.FolderAndHistoryTests
       chrome_version:
         description: 固定浏览器版本；兼容版本用于音频能力对照
         type: choice
@@ -108,7 +109,7 @@ jobs:
           curl --fail --location --retry 2 "https://storage.googleapis.com/chrome-for-testing-public/$NOTES_CHROME_VERSION/linux64/chrome-linux64.zip" -o "$RUNNER_TEMP/notes-chrome.zip"
           unzip -q "$RUNNER_TEMP/notes-chrome.zip" -d "$RUNNER_TEMP/notes-chrome"
           "$RUNNER_TEMP/notes-chrome/chrome-linux64/chrome" --version
-      - name: ${{ inputs.test_class != '' && '在线CDP与xUnit录音专项' || '在线CDP与xUnit全套回归' }}
+      - name: ${{ inputs.test_class != '' && '在线CDP与xUnit专项回归' || '在线CDP与xUnit全套回归' }}
         env:
           PLAYWRIGHT_BROWSERS_PATH: ${{ runner.temp }}/notes-browsers
           MY_NOTES_CHROME_BINARY: ${{ runner.temp }}/notes-chrome/chrome-linux64/chrome
