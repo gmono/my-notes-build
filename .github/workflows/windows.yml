@@ -1,0 +1,66 @@
+name: 笔记 Windows 原生编译
+on:
+  workflow_dispatch:
+    inputs:
+      source_ref:
+        description: 私有源码的完整提交SHA
+        required: true
+        type: string
+permissions:
+  contents: read
+concurrency:
+  group: my-notes-windows
+  cancel-in-progress: false
+jobs:
+  windows:
+    if: github.repository == 'gmono/my-notes-build' && github.actor == github.repository_owner
+    runs-on: windows-2025-vs2026
+    timeout-minutes: 120
+    env:
+      SOURCE_REF: ${{ inputs.source_ref }}
+      EXPO_NO_TELEMETRY: '1'
+      CARGO_BUILD_JOBS: '2'
+    defaults:
+      run:
+        shell: pwsh
+        working-directory: source/my-notes
+    steps:
+      - name: 校验源码引用
+        working-directory: ${{ github.workspace }}
+        run: if ($env:SOURCE_REF -notmatch '^[0-9a-f]{40}$') { throw '需要完整提交SHA' }
+      - name: 只读取得私有源码
+        uses: actions/checkout@v4
+        with:
+          repository: gmono/react-native-app
+          ref: ${{ inputs.source_ref }}
+          ssh-key: ${{ secrets.SOURCE_DEPLOY_KEY }}
+          persist-credentials: false
+          show-progress: false
+          path: source
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.27.0
+          run_install: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24.12.0
+      - uses: astral-sh/setup-uv@v6
+      - name: 安装冻结依赖
+        run: pnpm install --frozen-lockfile --ignore-scripts --package-import-method=hardlink
+      - name: 保存实际构建环境
+        run: |
+          New-Item -ItemType Directory -Force windows/build | Out-Null
+          ./scripts/windows-environment.ps1 -Output windows/build/environment.json
+      - name: 编译共享Rust、Skia与RNW宿主
+        run: ./scripts/windows-build.ps1 -Configuration Release
+      - name: 保存本轮构建诊断
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-build-current
+          path: |
+            source/my-notes/windows/build/environment.json
+            source/my-notes/windows/build/x64/Release/
+            source/my-notes/windows/.cache/versions.json
+          if-no-files-found: error
+          retention-days: 1
