@@ -120,7 +120,15 @@ jobs:
           path: |
             source/my-notes/windows/build/environment.json
             source/my-notes/windows/build/bundle-stage.json
-            source/my-notes/build/transport/*.sealed
+            source/my-notes/build/transport/windows.tar.sealed
             source/my-notes/windows/.cache/versions.json
           if-no-files-found: error
+          retention-days: 1
+      - name: 保存独立原生运行报告
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-runtime-current
+          path: source/my-notes/build/transport/windows-runtime.tar.sealed
+          if-no-files-found: warn
           retention-days: 1
