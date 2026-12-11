@@ -90,6 +90,7 @@ jobs:
         if: inputs.refresh_bundle
         env:
           SOURCE_REF: ${{ inputs.source_ref }}
+          WINDOWS_BUNDLE_REFRESHED: 'true'
         run: |
           pnpm install --frozen-lockfile --ignore-scripts --package-import-method=hardlink
           if ($LASTEXITCODE -ne 0) { throw 'JS诊断的应用依赖安装失败' }
@@ -97,6 +98,8 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'JS诊断的宿主依赖安装失败' }
           node scripts/windows-bundle.mjs --configuration Release
           if ($LASTEXITCODE -ne 0) { throw 'Windows JS诊断打包失败' }
+          node scripts/windows-runtime-data.mjs --diagnostic-download
+          if ($LASTEXITCODE -ne 0) { throw 'Windows ICU诊断数据部署失败' }
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: 10.0.x
