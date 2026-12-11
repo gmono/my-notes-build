@@ -77,6 +77,7 @@ jobs:
         run: |
           node --check scripts/sync-ui-screenshots.mjs
           node --check scripts/verify-ui-screenshots.mjs
+          if [[ -f scripts/verify-ui-screenshots.test.mjs ]]; then node --test scripts/verify-ui-screenshots.test.mjs; fi
           pnpm exec tsc --noEmit
           pnpm test:core
       - name: 生产Web导出
