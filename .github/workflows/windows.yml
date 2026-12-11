@@ -18,6 +18,7 @@ jobs:
     timeout-minutes: 120
     env:
       SOURCE_REF: ${{ inputs.source_ref }}
+      SOURCE_SHA: ${{ inputs.source_ref }}
       EXPO_NO_TELEMETRY: '1'
       CARGO_BUILD_JOBS: '2'
     defaults:
@@ -54,11 +55,51 @@ jobs:
       - name: 安装冻结依赖
         run: pnpm install --frozen-lockfile --ignore-scripts --package-import-method=hardlink
       - name: 保存实际构建环境
+        id: environment
         run: |
           New-Item -ItemType Directory -Force windows/build | Out-Null
           ./scripts/windows-environment.ps1 -Output windows/build/environment.json
+          $info = Get-Content windows/build/environment.json -Raw | ConvertFrom-Json
+          $vs = @($info.visualStudio | Sort-Object installationVersion -Descending)[0].installationVersion
+          $sdk = & node scripts/windows-preflight.mjs --sdk
+          if ($LASTEXITCODE -ne 0) { throw 'Windows SDK预检失败' }
+          "skia_toolchain=$vs-$sdk" >> $env:GITHUB_OUTPUT
+      - name: 复用公开Skia编译缓存
+        uses: actions/cache/restore@v4
+        id: skia-cache
+        with:
+          key: notes-skia-${{ runner.os }}-${{ steps.environment.outputs.skia_toolchain }}-${{ hashFiles('source/my-notes/scripts/windows-skia.ps1') }}
+          path: |
+            source/my-notes/windows/.cache/skia
+            source/my-notes/windows/.cache/tools
+            source/my-notes/windows/.cache/skia-m154.tar.gz
+            source/my-notes/windows/.cache/versions.json
       - name: 编译共享Rust、Skia与RNW宿主
         run: ./scripts/windows-build.ps1 -Configuration Release
+      - name: 保存公开Skia编译缓存
+        if: always() && steps.skia-cache.outputs.cache-hit != 'true' && hashFiles('source/my-notes/windows/.cache/versions.json') != ''
+        uses: actions/cache/save@v4
+        with:
+          key: ${{ steps.skia-cache.outputs.cache-primary-key }}
+          path: |
+            source/my-notes/windows/.cache/skia
+            source/my-notes/windows/.cache/tools
+            source/my-notes/windows/.cache/skia-m154.tar.gz
+            source/my-notes/windows/.cache/versions.json
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - name: CSharp xUnit原生输入保存与重启回归
+        env:
+          WINDOWS_E2E_EXE: ${{ github.workspace }}/source/my-notes/windows/build/x64/Release/MyNotes.exe
+          WINDOWS_BUILD_RUN: ${{ github.run_id }}
+        run: |
+          dotnet restore tests/MyNotes.Windows.E2E --locked-mode
+          if ($LASTEXITCODE -ne 0) { throw 'Windows运行测试冻结还原失败' }
+          dotnet build tests/MyNotes.Windows.E2E --no-restore
+          if ($LASTEXITCODE -ne 0) { throw 'Windows运行测试编译失败' }
+          dotnet run --project tests/MyNotes.Windows.E2E --no-build -- --output Detailed --show-stdout All --report-xunit-trx --results-directory build/windows-runtime-current --timeout 6m
+          if ($LASTEXITCODE -ne 0) { throw 'Windows原生输入保存与重启回归失败' }
       - name: 加密Windows构建产物
         if: always()
         run: |
@@ -69,6 +110,13 @@ jobs:
             node "$env:GITHUB_WORKSPACE/pipeline/artifact-transport/seal.mjs" seal build/transport/windows.tar build/transport/windows.tar.sealed
             if ($LASTEXITCODE -ne 0) { throw 'Windows产物加密失败' }
             Remove-Item build/transport/windows.tar
+          }
+          if (Test-Path build/windows-runtime-current) {
+            tar -cf build/transport/windows-runtime.tar -C build windows-runtime-current
+            if ($LASTEXITCODE -ne 0) { throw 'Windows运行证据归档失败' }
+            node "$env:GITHUB_WORKSPACE/pipeline/artifact-transport/seal.mjs" seal build/transport/windows-runtime.tar build/transport/windows-runtime.tar.sealed
+            if ($LASTEXITCODE -ne 0) { throw 'Windows运行证据加密失败' }
+            Remove-Item build/transport/windows-runtime.tar
           }
       - name: 保存本轮构建诊断
         if: always()
