@@ -1,0 +1,107 @@
+name: Windows原包在线运行
+on:
+  workflow_dispatch:
+    inputs:
+      source_ref:
+        description: 测试源码完整SHA
+        required: true
+        type: string
+      build_run_id:
+        description: 原Windows构建运行ID
+        required: true
+        type: string
+      app_source:
+        description: 原Windows应用完整SHA
+        required: true
+        type: string
+permissions:
+  contents: read
+  actions: read
+jobs:
+  runtime:
+    if: github.repository == 'gmono/my-notes-build' && github.actor == github.repository_owner
+    runs-on: windows-2025-vs2026
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: pwsh
+        working-directory: source/my-notes
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          path: pipeline
+      - name: 校验来源参数
+        working-directory: ${{ github.workspace }}
+        env:
+          TEST_SOURCE: ${{ inputs.source_ref }}
+          APP_SOURCE: ${{ inputs.app_source }}
+          BUILD_RUN: ${{ inputs.build_run_id }}
+        run: if ($env:TEST_SOURCE -notmatch '^[0-9a-f]{40}$' -or $env:APP_SOURCE -notmatch '^[0-9a-f]{40}$' -or $env:BUILD_RUN -notmatch '^[0-9]+$') { throw '来源参数不合法' }
+      - uses: actions/checkout@v4
+        with:
+          repository: gmono/react-native-app
+          ref: ${{ inputs.source_ref }}
+          ssh-key: ${{ secrets.SOURCE_DEPLOY_KEY }}
+          persist-credentials: false
+          show-progress: false
+          path: source
+      - uses: actions/download-artifact@v4
+        with:
+          name: windows-build-current
+          run-id: ${{ inputs.build_run_id }}
+          github-token: ${{ github.token }}
+          path: encrypted-build
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24.12.0
+      - name: 认证解密并核验原应用
+        env:
+          MY_NOTES_ARTIFACT_PRIVATE_PEM: ${{ secrets.ARTIFACT_TRANSPORT_PRIVATE_KEY }}
+          APP_SOURCE: ${{ inputs.app_source }}
+        run: |
+          $sealed = Join-Path $env:GITHUB_WORKSPACE 'encrypted-build/build/transport/windows.tar.sealed'
+          $archive = Join-Path $env:RUNNER_TEMP 'notes-windows-original.tar'
+          node "$env:GITHUB_WORKSPACE/pipeline/artifact-transport/seal.mjs" open $sealed $archive
+          if ($LASTEXITCODE -ne 0) { throw 'Windows原包认证失败' }
+          New-Item -ItemType Directory -Force windows/build/x64 | Out-Null
+          tar -xf $archive -C windows/build/x64
+          if ($LASTEXITCODE -ne 0) { throw 'Windows原包解压失败' }
+          Remove-Item $archive
+          $release = Join-Path $PWD 'windows/build/x64/Release'
+          $manifest = Get-Content (Join-Path $release 'build-manifest.json') -Raw | ConvertFrom-Json
+          if ($manifest.sourceCommit -ne $env:APP_SOURCE -or $manifest.architecture -ne 'x64') { throw 'Windows原包来源不匹配' }
+          foreach ($file in $manifest.files) {
+            $path = [IO.Path]::GetFullPath((Join-Path $release $file.path))
+            if (!$path.StartsWith($release + [IO.Path]::DirectorySeparatorChar,[StringComparison]::OrdinalIgnoreCase)) { throw '产物路径越界' }
+            if ((Get-Item $path).Length -ne $file.bytes -or (Get-FileHash $path -Algorithm SHA256).Hash.ToLowerInvariant() -ne $file.sha256) { throw 'Windows原包文件摘要不匹配' }
+          }
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - name: CSharp原生运行与故障取证
+        env:
+          WINDOWS_E2E_EXE: ${{ github.workspace }}/source/my-notes/windows/build/x64/Release/MyNotes.exe
+          WINDOWS_BUILD_RUN: ${{ inputs.build_run_id }}
+          WINDOWS_APP_SOURCE: ${{ inputs.app_source }}
+          SOURCE_SHA: ${{ inputs.source_ref }}
+        run: ./scripts/test-windows-ci.ps1
+      - name: 加密运行证据
+        if: always()
+        run: |
+          if (Test-Path build/windows-runtime-current) {
+            New-Item -ItemType Directory -Force build/transport | Out-Null
+            tar -cf build/transport/windows-runtime.tar -C build windows-runtime-current
+            if ($LASTEXITCODE -ne 0) { throw '运行证据归档失败' }
+            node "$env:GITHUB_WORKSPACE/pipeline/artifact-transport/seal.mjs" seal build/transport/windows-runtime.tar build/transport/windows-runtime.tar.sealed
+            if ($LASTEXITCODE -ne 0) { throw '运行证据加密失败' }
+            Remove-Item build/transport/windows-runtime.tar
+          }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: windows-runtime-current
+          path: source/my-notes/build/transport/windows-runtime.tar.sealed
+          if-no-files-found: warn
+          retention-days: 1

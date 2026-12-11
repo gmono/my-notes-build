@@ -93,13 +93,7 @@ jobs:
         env:
           WINDOWS_E2E_EXE: ${{ github.workspace }}/source/my-notes/windows/build/x64/Release/MyNotes.exe
           WINDOWS_BUILD_RUN: ${{ github.run_id }}
-        run: |
-          dotnet restore tests/MyNotes.Windows.E2E --locked-mode
-          if ($LASTEXITCODE -ne 0) { throw 'Windows运行测试冻结还原失败' }
-          dotnet build tests/MyNotes.Windows.E2E --no-restore
-          if ($LASTEXITCODE -ne 0) { throw 'Windows运行测试编译失败' }
-          dotnet run --project tests/MyNotes.Windows.E2E --no-build -- --output Detailed --show-stdout All --report-xunit-trx --results-directory build/windows-runtime-current --timeout 6m
-          if ($LASTEXITCODE -ne 0) { throw 'Windows原生输入保存与重启回归失败' }
+        run: ./scripts/test-windows-ci.ps1
       - name: 加密Windows构建产物
         if: always()
         run: |
