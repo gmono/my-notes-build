@@ -60,6 +60,7 @@ jobs:
           name: windows-build-current
           path: |
             source/my-notes/windows/build/environment.json
+            source/my-notes/windows/build/bundle-stage.json
             source/my-notes/windows/build/x64/Release/
             source/my-notes/windows/.cache/versions.json
           if-no-files-found: error
