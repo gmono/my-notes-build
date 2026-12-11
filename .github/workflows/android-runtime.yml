@@ -39,6 +39,12 @@ jobs:
     env:
       MY_NOTES_NATIVE_TEST_SCOPE: ${{ inputs.test_scope }}
     steps:
+      - name: 取得产物传输工具与公钥
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          path: pipeline
       - name: 校验精确来源
         env:
           SOURCE: ${{ inputs.source_ref }}
@@ -60,7 +66,18 @@ jobs:
           name: android-${{ inputs.apk_abi }}-${{ inputs.apk_source }}
           run-id: ${{ inputs.apk_run_id }}
           github-token: ${{ github.token }}
-          path: apk
+          path: encrypted-apk
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24.12.0
+      - name: 认证解密原APK
+        env:
+          MY_NOTES_ARTIFACT_PRIVATE_PEM: ${{ secrets.ARTIFACT_TRANSPORT_PRIVATE_KEY }}
+        run: |
+          node pipeline/artifact-transport/seal.mjs open encrypted-apk/android.tar.sealed encrypted-apk/android.tar
+          mkdir apk
+          tar -xf encrypted-apk/android.tar -C apk
+          rm encrypted-apk/android.tar
       - name: 验证APK清单与哈希
         env:
           EXPECTED_SOURCE: ${{ inputs.apk_source }}
@@ -97,11 +114,20 @@ jobs:
           disable-animations: false
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none
           script: cd source/my-notes && MY_NOTES_EXPECTED_ANDROID_ABI=${{ inputs.apk_abi }} bash scripts/test-android-ci.sh
+      - name: 加密原生运行证据
+        if: always()
+        run: |
+          if [[ -d android-runtime ]]; then
+            mkdir -p transport
+            tar -cf transport/android-runtime.tar android-runtime
+            node pipeline/artifact-transport/seal.mjs seal transport/android-runtime.tar transport/android-runtime.tar.sealed
+            rm transport/android-runtime.tar
+          fi
       - name: 保留原生异常与最后界面树
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: android-runtime-${{ inputs.apk_source }}
-          path: android-runtime/
+          path: transport/android-runtime.tar.sealed
           if-no-files-found: warn
           retention-days: 7

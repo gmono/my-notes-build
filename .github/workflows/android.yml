@@ -35,6 +35,12 @@ jobs:
       run:
         working-directory: source/my-notes
     steps:
+      - name: 取得产物传输工具与公钥
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          path: pipeline
       - name: 校验源码引用
         working-directory: ${{ github.workspace }}
         run: '[[ "$SOURCE_REF" =~ ^[0-9a-f]{40}$ ]]'
@@ -68,12 +74,16 @@ jobs:
           pnpm test:core
       - name: 编译指定ABI的原生安装包
         run: pnpm build:android:apk
+      - name: 加密APK与清单
+        run: |
+          mkdir -p build/transport
+          (cd build/mobile && tar -cf ../transport/android.tar ./*.apk ./*.apk.json)
+          node "$GITHUB_WORKSPACE/pipeline/artifact-transport/seal.mjs" seal build/transport/android.tar build/transport/android.tar.sealed
+          rm build/transport/android.tar
       - name: 保存APK与清单
         uses: actions/upload-artifact@v4
         with:
           name: android-${{ inputs.abi == 'x86_64' && 'x86_64' || 'arm64' }}-${{ inputs.source_ref }}
-          path: |
-            source/my-notes/build/mobile/*.apk
-            source/my-notes/build/mobile/*.apk.json
+          path: source/my-notes/build/transport/android.tar.sealed
           if-no-files-found: error
           retention-days: 7

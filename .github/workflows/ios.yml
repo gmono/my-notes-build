@@ -26,6 +26,12 @@ jobs:
       run:
         working-directory: source/my-notes
     steps:
+      - name: 取得产物传输工具与公钥
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          path: pipeline
       - name: 校验源码引用
         working-directory: ${{ github.workspace }}
         run: '[[ "$SOURCE_REF" =~ ^[0-9a-f]{40}$ ]]'
@@ -53,13 +59,19 @@ jobs:
           pnpm test:core
       - name: 编译真机未签名IPA
         run: bash scripts/ios-build-unsigned.sh
+      - name: 加密未签名IPA与清单
+        run: |
+          mkdir -p build/transport
+          tar -cf build/transport/iphone.tar -C build/mobile/ios-ci/delivery .
+          node "$GITHUB_WORKSPACE/pipeline/artifact-transport/seal.mjs" seal build/transport/iphone.tar build/transport/iphone.tar.sealed
+          rm build/transport/iphone.tar
       - name: 保存未签名IPA与清单
         id: upload_ipa
         continue-on-error: true
         uses: actions/upload-artifact@v4
         with:
           name: iphone-arm64-unsigned-${{ inputs.source_ref }}
-          path: source/my-notes/build/mobile/ios-ci/delivery/
+          path: source/my-notes/build/transport/iphone.tar.sealed
           if-no-files-found: error
           retention-days: 7
       - name: 重传未签名IPA与清单
@@ -67,15 +79,22 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: iphone-arm64-unsigned-${{ inputs.source_ref }}
-          path: source/my-notes/build/mobile/ios-ci/delivery/
+          path: source/my-notes/build/transport/iphone.tar.sealed
           overwrite: true
           if-no-files-found: error
           retention-days: 7
+      - name: 加密构建诊断
+        if: failure()
+        run: |
+          if [[ -f build/mobile/ios-ci/xcodebuild.log ]]; then
+            mkdir -p build/transport
+            node "$GITHUB_WORKSPACE/pipeline/artifact-transport/seal.mjs" seal build/mobile/ios-ci/xcodebuild.log build/transport/xcodebuild.log.sealed
+          fi
       - name: 保存构建诊断
         if: failure()
         uses: actions/upload-artifact@v4
         with:
           name: iphone-build-log-${{ inputs.source_ref }}
-          path: source/my-notes/build/mobile/ios-ci/xcodebuild.log
+          path: source/my-notes/build/transport/xcodebuild.log.sealed
           if-no-files-found: ignore
           retention-days: 7

@@ -44,6 +44,12 @@ jobs:
       run:
         working-directory: source/my-notes
     steps:
+      - name: 取得产物传输工具与公钥
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          path: pipeline
       - name: 校验源码引用
         working-directory: ${{ github.workspace }}
         run: '[[ "$SOURCE_SHA" =~ ^[0-9a-f]{40}$ ]]'
@@ -83,11 +89,17 @@ jobs:
           function walk(dir){for(const item of fs.readdirSync(dir,{withFileTypes:true})){const file=path.join(dir,item.name);if(item.isDirectory())walk(file);else{const data=fs.readFileSync(file);files.push({file:path.relative(root,file),bytes:data.length,sha256:crypto.createHash('sha256').update(data).digest('hex')});}}}
           walk(root);fs.writeFileSync(path.join(root,'ci-manifest.json'),JSON.stringify({sourceCommit:process.env.SOURCE_SHA,pipelineCommit:process.env.PIPELINE_SHA,files},null,2)+'\n');
           JS_MANIFEST
+      - name: 加密生产Web与清单
+        run: |
+          mkdir -p build/transport
+          tar -cf build/transport/web.tar -C build/web-ci .
+          node "$GITHUB_WORKSPACE/pipeline/artifact-transport/seal.mjs" seal build/transport/web.tar build/transport/web.tar.sealed
+          rm build/transport/web.tar
       - name: 保存生产Web与清单
         uses: actions/upload-artifact@v4
         with:
           name: web-production-${{ inputs.source_ref }}
-          path: source/my-notes/build/web-ci/
+          path: source/my-notes/build/transport/web.tar.sealed
           include-hidden-files: true
           if-no-files-found: error
           retention-days: 7
@@ -115,14 +127,23 @@ jobs:
           MY_NOTES_CHROME_BINARY: ${{ runner.temp }}/notes-chrome/chrome-linux64/chrome
           E2E_TEST_CLASS: ${{ inputs.test_class }}
         run: xvfb-run -a -s '-screen 0 2880x1440x24' bash scripts/test-web-ci.sh
+      - name: 加密回归日志
+        if: always()
+        run: |
+          mkdir -p build/transport
+          paths=()
+          for path in build/web-ci-logs tests/MyNotes.E2E/TestResults; do [[ ! -d "$path" ]] || paths+=("$path"); done
+          if (( ${#paths[@]} )); then
+            tar -cf build/transport/web-regression.tar "${paths[@]}"
+            node "$GITHUB_WORKSPACE/pipeline/artifact-transport/seal.mjs" seal build/transport/web-regression.tar build/transport/web-regression.tar.sealed
+            rm build/transport/web-regression.tar
+          fi
       - name: 保存回归日志
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: web-regression-${{ inputs.source_ref }}
-          path: |
-            source/my-notes/build/web-ci-logs/
-            source/my-notes/tests/MyNotes.E2E/TestResults/
+          path: source/my-notes/build/transport/web-regression.tar.sealed
           if-no-files-found: warn
           retention-days: 7
       - name: 保存UI截图与来源清单
